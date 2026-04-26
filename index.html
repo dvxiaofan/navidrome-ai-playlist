@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Navidrome AI 歌单生成器</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0f0f14;
+  color: #e0e0e0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: 30px 16px 60px;
+}
+.app { width: 100%; max-width: 680px; }
+h1 {
+  font-size: 24px; font-weight: 600; margin-bottom: 4px;
+  background: linear-gradient(135deg, #a78bfa, #60a5fa);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.subtitle { color: #888; font-size: 13px; margin-bottom: 24px; }
+
+/* Card */
+.card {
+  background: #1a1a24; border: 1px solid #2a2a3a;
+  border-radius: 12px; padding: 22px; margin-bottom: 14px;
+}
+
+/* Form */
+label { display: block; font-size: 13px; color: #a0a0b0; margin-bottom: 5px; font-weight: 500; }
+input, textarea {
+  width: 100%; background: #12121a; border: 1px solid #2a2a3a;
+  border-radius: 8px; padding: 11px 13px; color: #e0e0e0; font-size: 14px;
+  outline: none; transition: border-color .2s; font-family: inherit;
+}
+input:focus, textarea:focus { border-color: #7c3aed; }
+textarea { resize: vertical; }
+
+.row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+.row label { margin-bottom: 0; white-space: nowrap; }
+.row input[type=range] { flex: 1; }
+.val { background: #7c3aed; color: #fff; padding: 2px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; min-width: 46px; text-align: center; }
+
+/* Buttons */
+.btn {
+  padding: 12px 20px; border: none; border-radius: 10px; font-size: 15px;
+  font-weight: 600; cursor: pointer; transition: all .2s;
+}
+.btn-primary {
+  width: 100%; margin-top: 12px; padding: 14px;
+  background: linear-gradient(135deg, #7c3aed, #6366f1); color: #fff;
+}
+.btn-primary:hover:not(:disabled) { opacity: .9; transform: translateY(-1px); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-sm { padding: 8px 16px; font-size: 13px; border-radius: 8px; }
+.btn-test { background: #2a2a3a; color: #a0a0b0; }
+.btn-test:hover:not(:disabled) { background: #3a3a4a; color: #e0e0e0; }
+.btn-test:disabled { opacity: .5; cursor: not-allowed; }
+.btn-test.success { background: #065f46; color: #6ee7b7; }
+.btn-test.fail { background: #7f1d1d; color: #fca5a5; }
+
+/* LLM Config Toggle */
+.config-header {
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer; user-select: none;
+}
+.config-header h3 { font-size: 15px; font-weight: 500; }
+.config-toggle { color: #888; font-size: 12px; transition: transform .2s; }
+.config-toggle.open { transform: rotate(90deg); }
+.config-body { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.config-row { display: flex; gap: 10px; align-items: flex-end; }
+.config-row > div { flex: 1; }
+.config-row label { font-size: 12px; color: #777; margin-bottom: 3px; }
+.config-row input { font-size: 13px; padding: 9px 11px; }
+.test-result { font-size: 13px; margin-top: 4px; min-height: 20px; }
+.test-result.success { color: #6ee7b7; }
+.test-result.fail { color: #fca5a5; }
+
+/* Progress */
+.progress-box {
+  margin-top: 14px; padding: 12px 14px; background: #12121a;
+  border-radius: 8px; border-left: 3px solid #7c3aed;
+  display: flex; align-items: center; gap: 10px; font-size: 14px;
+}
+.spinner {
+  width: 18px; height: 18px; border: 2px solid #2a2a3a;
+  border-top-color: #7c3aed; border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Results */
+.result-list { margin-top: 10px; }
+.result-item {
+  display: flex; align-items: center; padding: 9px 14px; background: #12121a;
+  border-radius: 8px; margin-bottom: 5px; font-size: 14px; gap: 8px;
+}
+.result-item .idx { color: #7c3aed; font-weight: 600; font-size: 12px; min-width: 24px; }
+.result-item .title { font-weight: 500; }
+.result-item .artist { color: #888; font-size: 12px; }
+
+.error-box {
+  margin-top: 14px; padding: 12px 14px; background: #2d1215;
+  border-radius: 8px; border-left: 3px solid #ef4444; color: #fca5a5; font-size: 14px;
+}
+
+/* Playlist sidebar */
+.playlist-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 8px; margin-top: 10px;
+}
+.pl-item { background: #12121a; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+.pl-name { font-weight: 500; } .pl-count { color: #888; font-size: 11px; }
+
+/* Responsive */
+@media (max-width: 480px) {
+  .config-row { flex-direction: column; gap: 6px; }
+  .playlist-grid { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="app">
+    <h1>🎵 Navidrome AI 歌单</h1>
+    <p class="subtitle">输入主题，AI 自动从你的曲库中生成歌单</p>
+
+    <!-- LLM 配置 -->
+    <div class="card">
+      <div class="config-header" @click="showLLM = !showLLM">
+        <h3>⚙️ LLM 配置</h3>
+        <span class="config-toggle" :class="{ open: showLLM }">▶</span>
+      </div>
+      <div v-if="showLLM" class="config-body">
+        <div>
+          <label>Base URL</label>
+          <input v-model="llm.base_url" placeholder="https://api.deepseek.com" @input="llmChanged">
+        </div>
+        <div>
+          <label>API Key</label>
+          <input v-model="llm.api_key" type="password" placeholder="sk-..." @input="llmChanged">
+        </div>
+        <div class="config-row">
+          <div>
+            <label>Model</label>
+            <input v-model="llm.model" placeholder="deepseek-v4-pro" @input="llmChanged">
+          </div>
+          <div style="flex:0 0 auto; padding-top:19px">
+            <button class="btn btn-sm btn-test"
+                    :class="{ success: testStatus==='success', fail: testStatus==='fail' }"
+                    @click="testLLM" :disabled="testing || !llmComplete">
+              {{ testing ? '测试中...' : testLabel }}
+            </button>
+          </div>
+        </div>
+        <div class="test-result" :class="testStatus" v-if="testMessage">{{ testMessage }}</div>
+      </div>
+    </div>
+
+    <!-- 生成表单 -->
+    <div class="card">
+      <label>歌单主题</label>
+      <textarea v-model="theme" rows="2" placeholder="例如：凌晨三点的emo歌曲、公路自驾、下雨天伤感..."
+                @keydown.enter.prevent="generate"></textarea>
+
+      <div class="row">
+        <label>歌曲数量</label>
+        <input type="range" v-model.number="count" min="5" max="100" step="5">
+        <span class="val">{{ count }}</span>
+      </div>
+
+      <label>歌单名称 <span style="color:#666;font-weight:400;font-size:12px">（留空使用主题）</span></label>
+      <input v-model="name" placeholder="自定义歌单名...">
+
+      <button class="btn btn-primary" @click="generate" :disabled="loading || !theme.trim() || !llmComplete">
+        {{ loading ? '生成中...' : '✨ AI 生成歌单' }}
+      </button>
+
+      <div v-if="!llmComplete && showLLM" style="margin-top: 8px; font-size: 12px; color: #888;">
+        ⚠ 请先配置并测试 LLM 连接
+      </div>
+
+      <!-- 进度 / 错误 / 结果 -->
+      <div v-if="progress" class="progress-box">
+        <div class="spinner" v-if="!done"></div>
+        <span>{{ progress }}</span>
+      </div>
+      <div v-if="error" class="error-box">{{ error }}</div>
+
+      <div v-if="results.length" class="result-list" style="margin-top:14px">
+        <h3 style="margin-bottom:10px;font-size:16px">🎯 {{ resultName }} <span style="color:#888;font-weight:400;font-size:13px">{{ results.length }} 首</span></h3>
+        <div v-for="(s, i) in results" :key="s.id" class="result-item">
+          <span class="idx">{{ i + 1 }}</span>
+          <span class="title">{{ s.title }}</span>
+          <span class="artist">{{ s.artist }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 现有歌单 -->
+    <div class="card">
+      <h3 style="margin-bottom:10px;font-size:15px">📋 现有歌单</h3>
+      <div class="playlist-grid">
+        <div v-for="p in playlists" :key="p.id" class="pl-item">
+          <div class="pl-name">{{ p.name }}</div>
+          <div class="pl-count">{{ p.songCount }} 首</div>
+        </div>
+      </div>
+      <div v-if="!playlists.length" style="color:#888;font-size:13px">加载中...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, computed, onMounted } = Vue;
+
+createApp({
+  setup() {
+    const theme = ref("");
+    const count = ref(20);
+    const name = ref("");
+    const loading = ref(false);
+    const progress = ref("");
+    const done = ref(false);
+    const error = ref("");
+    const results = ref([]);
+    const resultName = ref("");
+    const playlists = ref([]);
+
+    // LLM 配置
+    const showLLM = ref(true);
+    const llm = ref({
+      base_url: localStorage.getItem("nd_llm_url") || "https://api.deepseek.com",
+      api_key: localStorage.getItem("nd_llm_key") || "",
+      model: localStorage.getItem("nd_llm_model") || "deepseek-v4-pro",
+    });
+    const testing = ref(false);
+    const testStatus = ref("");   // '', 'success', 'fail'
+    const testMessage = ref("");
+    const testConfirmed = ref(false); // 测试通过后锁定
+
+    const llmComplete = computed(() => !!(llm.value.base_url && llm.value.api_key && llm.value.model));
+
+    const testLabel = computed(() => {
+      if (testStatus.value === "success") return "✅ 已连接";
+      if (testStatus.value === "fail") return "❌ 重试";
+      return "测试连接";
+    });
+
+    function llmChanged() {
+      testStatus.value = "";
+      testMessage.value = "";
+      testConfirmed.value = false;
+      // 保存到 localStorage
+      localStorage.setItem("nd_llm_url", llm.value.base_url);
+      localStorage.setItem("nd_llm_key", llm.value.api_key);
+      localStorage.setItem("nd_llm_model", llm.value.model);
+    }
+
+    async function testLLM() {
+      if (testing.value || !llmComplete.value) return;
+      testing.value = true;
+      testStatus.value = "";
+      testMessage.value = "正在连接...";
+      try {
+        const r = await fetch("/api/llm/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(llm.value),
+        });
+        const data = await r.json();
+        if (data.ok) {
+          testStatus.value = "success";
+          testMessage.value = "✅ 连接成功：" + data.message.substring(0, 100);
+          testConfirmed.value = true;
+        } else {
+          testStatus.value = "fail";
+          testMessage.value = "❌ " + data.message;
+        }
+      } catch (e) {
+        testStatus.value = "fail";
+        testMessage.value = "❌ 网络错误：" + e.message;
+      } finally {
+        testing.value = false;
+      }
+    }
+
+    async function loadPlaylists() {
+      try {
+        const r = await fetch("/api/playlists");
+        playlists.value = await r.json();
+      } catch (e) { console.error(e); }
+    }
+
+    async function generate() {
+      if (loading.value || !theme.value.trim() || !llmComplete.value) return;
+      loading.value = true;
+      progress.value = "正在连接...";
+      done.value = false;
+      error.value = "";
+      results.value = [];
+
+      try {
+        const r = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            theme: theme.value.trim(),
+            count: count.value,
+            name: name.value.trim() || undefined,
+            llm: llm.value,
+          }),
+        });
+
+        const reader = r.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let currentEvent = "";
+
+        while (true) {
+          const { done: streamDone, value } = await reader.read();
+          if (streamDone) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (line.startsWith("event: ")) {
+              currentEvent = line.slice(7);
+            } else if (line.startsWith("data: ")) {
+              const data = JSON.parse(line.slice(6));
+              if (currentEvent === "progress") {
+                progress.value = data.message;
+              } else if (currentEvent === "done") {
+                results.value = data.songs;
+                resultName.value = data.playlist_name;
+                progress.value = "✅ 歌单已上传到 Navidrome！";
+                done.value = true;
+                await loadPlaylists();
+              } else if (currentEvent === "error") {
+                error.value = data.message;
+                done.value = true;
+              }
+            }
+          }
+        }
+      } catch (e) {
+        error.value = e.message;
+      } finally {
+        loading.value = false;
+      }
+    }
+
+    // 如果 localStorage 有完整配置，自动测试一次
+    onMounted(async () => {
+      await loadPlaylists();
+      if (llmComplete.value) {
+        showLLM.value = false; // 有保存的配置就折叠
+      }
+    });
+
+    return {
+      theme, count, name, loading, progress, done, error, results, resultName, playlists,
+      showLLM, llm, testing, testStatus, testMessage, llmComplete, testLabel,
+      llmChanged, testLLM, generate,
+    };
+  }
+}).mount("#app");
+</script>
+</body>
+</html>
